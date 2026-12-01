@@ -72,6 +72,18 @@ void main() {
       expect(item.namaPemeriksaan, 'Pemeriksaan Poli Penyakit Dalam');
     });
 
+    test('RiwayatPemeriksaan.fromJson menghapus tag HTML pada terapi', () {
+      final item = RiwayatPemeriksaan.fromJson({
+        'FS_TERAPI':
+            '<p>R/ lansoprazole tab No X / S3dd1&nbsp;&nbsp;<br>Betahistin 6 mg tab No X / S3dd1</p>',
+      });
+
+      expect(
+        item.terapi,
+        'R/ lansoprazole tab No X / S3dd1\nBetahistin 6 mg tab No X / S3dd1',
+      );
+    });
+
     test('RiwayatPaginationModel.fromJson memetakan 10 data dan metadata paginasi', () {
       final jsonBackend = {
         'status': true,

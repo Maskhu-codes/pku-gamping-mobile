@@ -33,7 +33,7 @@ class HomeQuickLinks extends StatelessWidget {
               Expanded(
                 child: _QuickLinkTile(
                   icon: Icons.biotech_outlined,
-                  title: 'Hasil Lab',
+                  title: 'Penunjang',
                   subtitle: 'Laboratorium & Rad',
                   onTap: () {
                     if (!GuestGuard.check(context, featureName: 'Hasil Laboratorium')) return;

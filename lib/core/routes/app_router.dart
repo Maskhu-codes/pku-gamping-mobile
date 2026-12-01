@@ -9,6 +9,7 @@ import 'package:pku_gamping_app/screens/hasil_radiologi_screen.dart';
 import 'package:pku_gamping_app/screens/home_screen.dart';
 import 'package:pku_gamping_app/screens/jadwal_screen.dart';
 import 'package:pku_gamping_app/screens/login_screen.dart';
+import 'package:pku_gamping_app/screens/news_detail_screen.dart';
 import 'package:pku_gamping_app/screens/news_screen.dart';
 import 'package:pku_gamping_app/core/session/session_manager.dart';
 import 'package:pku_gamping_app/screens/otp_screen.dart';
@@ -33,6 +34,7 @@ class AppRoutes {
   static const home = '/home';
   static const jadwal = '/jadwal';
   static const news = '/news';
+  static const newsDetail = '/news/detail';
   static const pendaftaran = '/pendaftaran';
   static const queueDetail = '/queue-detail';
   static const pemeriksaanPenunjang = '/pemeriksaan-penunjang';
@@ -127,6 +129,21 @@ class AppRouter {
 
       case AppRoutes.news:
         return _buildRoute(const NewsScreen(), settings: settings);
+
+      case AppRoutes.newsDetail:
+        final idBerita = settings.arguments;
+        if (idBerita is! String || idBerita.trim().isEmpty) {
+          return _buildRoute(
+            const Scaffold(
+              body: Center(child: Text('ID berita tidak valid.')),
+            ),
+            settings: settings,
+          );
+        }
+        return _buildRoute(
+          NewsDetailScreen(idBerita: idBerita),
+          settings: settings,
+        );
 
       case AppRoutes.pendaftaran:
         if (SessionManager.isGuest) {

@@ -43,6 +43,61 @@ class RiwayatPemeriksaan {
     }
   }
 
+  static String _formatTerapi(String raw) {
+    if (raw.isEmpty) return '';
+
+    var text = _decodeHtmlEntities(raw);
+    text = text.replaceAll(
+      RegExp(r'<br\s*/?>', caseSensitive: false),
+      '\n',
+    );
+    text = text.replaceAll(
+      RegExp(r'<\/p\s*>', caseSensitive: false),
+      '\n',
+    );
+    text = text.replaceAll(
+      RegExp(r'<p[^>]*>', caseSensitive: false),
+      '',
+    );
+    text = text.replaceAll(RegExp(r'<[^>]+>'), '');
+    text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+    text = text.replaceAll(RegExp(r'[ \t]+\n'), '\n');
+
+    final lines = text
+        .split('\n')
+        .map((line) => line.trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+
+    return lines.join('\n');
+  }
+
+  static String _decodeHtmlEntities(String text) {
+    var decoded = text
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&apos;', "'");
+
+    decoded = decoded.replaceAllMapped(
+      RegExp(r'&#(x?[0-9A-Fa-f]+);'),
+      (match) {
+        final value = match.group(1)!;
+        final isHex = value.toLowerCase().startsWith('x');
+        final number = int.tryParse(
+          isHex ? value.substring(1) : value,
+          radix: isHex ? 16 : 10,
+        );
+        return number == null ? match.group(0)! : String.fromCharCode(number);
+      },
+    );
+
+    return decoded;
+  }
+
   factory RiwayatPemeriksaan.fromJson(Map<String, dynamic> json) {
     final rawDate =
         (json['FD_TGL_MASUK'] ?? json['tanggal'] ?? '').toString().trim();
@@ -54,8 +109,9 @@ class RiwayatPemeriksaan {
         (json['dokter'] ?? json['FS_NM_PEG'] ?? '').toString().trim();
     final kdReg =
         (json['FS_KD_REG'] ?? json['kd_reg'] ?? '').toString().trim();
-    final terapi =
+    final rawTerapi =
         (json['FS_TERAPI'] ?? json['terapi'] ?? '').toString().trim();
+    final terapi = _formatTerapi(rawTerapi);
     final nama = (json['namaPemeriksaan'] ??
             (poli.isNotEmpty
                 ? 'Pemeriksaan $poli'

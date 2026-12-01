@@ -25,6 +25,9 @@ class QueueFarmasiCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final racikList = farmasi?.racik ?? const [];
     final nonRacikList = farmasi?.nonRacik ?? const [];
+    if (racikList.isEmpty && nonRacikList.isEmpty) {
+      return const SizedBox.shrink(key: Key('queue_farmasi_card_hidden'));
+    }
 
     return Container(
       key: const Key('queue_farmasi_card'),
@@ -99,10 +102,7 @@ class QueueFarmasiCard extends StatelessWidget {
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    LivePulseDot(
-                      color: Color(0xFF10B981),
-                      size: 6,
-                    ),
+                    LivePulseDot(color: Color(0xFF10B981), size: 6),
                     SizedBox(width: 4),
                     Text(
                       'LIVE',
@@ -181,7 +181,8 @@ class QueueFarmasiCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    (lastUpdatedLabel != null && lastUpdatedLabel!.trim().isNotEmpty)
+                    (lastUpdatedLabel != null &&
+                            lastUpdatedLabel!.trim().isNotEmpty)
                         ? '${lastUpdatedLabel!.trim()} • Pembaruan otomatis tiap 15 detik.'
                         : 'Pembaruan otomatis setiap 15 detik. Menuju loket farmasi saat nomor dipanggil.',
                     style: const TextStyle(
@@ -230,9 +231,7 @@ class QueueFarmasiCard extends StatelessWidget {
                 topLeft: Radius.circular(13),
                 topRight: Radius.circular(13),
               ),
-              border: Border(
-                bottom: BorderSide(color: badgeBorderColor),
-              ),
+              border: Border(bottom: BorderSide(color: badgeBorderColor)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -283,7 +282,9 @@ class QueueFarmasiCard extends StatelessWidget {
                     children: List.generate(items.length, (index) {
                       final item = items[index];
                       return Container(
-                        key: Key('farmasi_chip_${index}_${item.replaceAll(' ', '_')}'),
+                        key: Key(
+                          'farmasi_chip_${index}_${item.replaceAll(' ', '_')}',
+                        ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
                           vertical: 5,
@@ -291,7 +292,10 @@ class QueueFarmasiCard extends StatelessWidget {
                         decoration: BoxDecoration(
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: chipBorderColor, width: 1.2),
+                          border: Border.all(
+                            color: chipBorderColor,
+                            width: 1.2,
+                          ),
                           boxShadow: const [
                             BoxShadow(
                               color: Color(0x0A000000),

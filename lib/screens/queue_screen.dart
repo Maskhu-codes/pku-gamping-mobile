@@ -231,6 +231,10 @@ class _QueueScreenState extends State<QueueScreen> {
                                         valueListenable:
                                             AntreanService.antreanFarmasi,
                                         builder: (context, farmasi, _) {
+                                          if (farmasi == null ||
+                                              farmasi.isEmpty) {
+                                            return const SizedBox.shrink();
+                                          }
                                           return QueueFarmasiCard(
                                             farmasi: farmasi,
                                             onRefresh: _pollAntreanFarmasi,
@@ -415,17 +419,6 @@ class _QueueScreenState extends State<QueueScreen> {
                   ),
                 ],
               ),
-            ),
-            // ── Antrean Farmasi (Apotek) Real-time ──
-            ValueListenableBuilder<AntreanFarmasiModel?>(
-              valueListenable: AntreanService.antreanFarmasi,
-              builder: (context, farmasi, _) {
-                return QueueFarmasiCard(
-                  farmasi: farmasi,
-                  onRefresh: _pollAntreanFarmasi,
-                  lastUpdatedLabel: _lastUpdatedLabel,
-                );
-              },
             ),
             const QueueServiceValueCard(),
           ],
