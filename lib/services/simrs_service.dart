@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:pku_gamping_app/core/network/api_client.dart';
 import 'package:pku_gamping_app/core/session/session_manager.dart';
 import 'package:pku_gamping_app/models/dokter_jadwal_model.dart';
 import 'package:pku_gamping_app/models/pendaftaran_model.dart';
+import 'package:pku_gamping_app/services/app_notification_service.dart';
 
 /// Layanan integrasi murni backend SIMRS RS PKU Muhammadiyah Gamping.
 ///
@@ -111,6 +114,8 @@ class SimrsService {
       } catch (e) {
         debugPrint('[SimrsService] Sinkronisasi /auth/me setelah login: $e');
       }
+
+      unawaited(AppNotificationService.onUserAuthenticated());
 
       return data;
     } on DioException catch (e) {
@@ -310,6 +315,7 @@ class SimrsService {
 
   /// Logout dari SIMRS (/auth/logout)
   static Future<void> logout() async {
+    await AppNotificationService.onUserLoggedOut();
     await SessionManager.clearSession();
   }
 

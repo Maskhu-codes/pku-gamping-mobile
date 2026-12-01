@@ -367,7 +367,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         subtitle: isEnabled
                                             ? (unreadCount > 0
                                                 ? '$unreadCount notifikasi baru belum dibaca'
-                                                : 'Aktif • Info antrean & hasil medis')
+                                                : 'Aktif • Pengingat pendaftaran & antrean')
                                             : 'Nonaktif • Ketuk untuk aktifkan',
                                         badge: isEnabled
                                             ? (unreadCount > 0

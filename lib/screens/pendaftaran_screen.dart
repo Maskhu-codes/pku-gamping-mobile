@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:pku_gamping_app/core/session/session_manager.dart';
 import 'package:pku_gamping_app/services/antrean_service.dart';
 import 'package:pku_gamping_app/services/app_feedback_service.dart';
+import 'package:pku_gamping_app/services/app_notification_service.dart';
 import 'package:pku_gamping_app/services/simrs_service.dart';
 import 'package:pku_gamping_app/widgets/guest/guest_guard.dart';
 import 'jadwal_widgets/jadwal_constants.dart' show DokterJadwal;
@@ -545,6 +547,13 @@ class _PendaftaranScreenState extends State<PendaftaranScreen> {
         noBooking: (bookingResult['no_booking'] ?? '').toString().trim(),
         rawTanggal: slot.tanggal,
       );
+      if (AntreanService.antreanAktif.value != null) {
+        unawaited(
+          AppNotificationService.onBookingCreated(
+            AntreanService.antreanAktif.value!,
+          ),
+        );
+      }
 
       // Tampilkan Modal Dialog Sukses Pendaftaran
       PendaftaranSuccessDialog.show(

@@ -89,7 +89,7 @@ class HomeNotificationBanner extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Aktifkan agar panggilan antrean & hasil lab dapat diberitahukan tepat waktu.',
+                            'Aktifkan agar pendaftaran, pengingat H-1, dan giliran antrean dikirim ke HP Anda.',
                             style: TextStyle(
                               fontSize: 11.5,
                               color: const Color(0xFF92400E).withValues(alpha: 0.85),

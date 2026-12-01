@@ -69,7 +69,7 @@ class _NotificationCenterSheetState extends State<NotificationCenterSheet> {
                           ),
                         ),
                         Text(
-                          'Pembaruan antrean & hasil layanan medis Anda',
+                          'Pendaftaran & pengingat antrean poli Anda',
                           style: TextStyle(
                             fontSize: 11,
                             color: Color(0xFF64748B),
@@ -114,13 +114,8 @@ class _NotificationCenterSheetState extends State<NotificationCenterSheet> {
                           ),
                           const SizedBox(width: 8),
                           _buildFilterChip(
-                            'Hasil Lab',
-                            NotificationCategory.lab,
-                          ),
-                          const SizedBox(width: 8),
-                          _buildFilterChip(
-                            'Farmasi',
-                            NotificationCategory.farmasi,
+                            'Pengingat H-1',
+                            NotificationCategory.jadwal,
                           ),
                         ],
                       ),
@@ -259,7 +254,7 @@ class _NotificationCenterSheetState extends State<NotificationCenterSheet> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Pembaruan antrean, resep, dan hasil lab Anda akan ditampilkan di sini.',
+              'Pendaftaran dan pengingat antrean Anda akan ditampilkan di sini.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
             ),
@@ -336,7 +331,7 @@ class _NotificationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = _getCategoryStyle(item.category);
+    final (icon, iconColor, bgColor) = _categoryStyle(item.category);
 
     return InkWell(
       onTap: onTap,
@@ -369,10 +364,10 @@ class _NotificationCard extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: style.bgColor,
+                color: bgColor,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(style.icon, color: style.iconColor, size: 20),
+              child: Icon(icon, color: iconColor, size: 20),
             ),
             const SizedBox(width: 12),
 
@@ -459,50 +454,32 @@ class _NotificationCard extends StatelessWidget {
     );
   }
 
-  _CategoryStyle _getCategoryStyle(NotificationCategory category) {
-    switch (category) {
-      case NotificationCategory.antrean:
-        return _CategoryStyle(
-          icon: Icons.confirmation_number_rounded,
-          iconColor: const Color(0xFF2563EB),
-          bgColor: const Color(0xFFEFF6FF),
-        );
-      case NotificationCategory.lab:
-        return _CategoryStyle(
-          icon: Icons.biotech_rounded,
-          iconColor: const Color(0xFF7C3AED),
-          bgColor: const Color(0xFFF5F3FF),
-        );
-      case NotificationCategory.farmasi:
-        return _CategoryStyle(
-          icon: Icons.medication_rounded,
-          iconColor: const Color(0xFFD97706),
-          bgColor: const Color(0xFFFEF3C7),
-        );
-      case NotificationCategory.jadwal:
-        return _CategoryStyle(
-          icon: Icons.calendar_month_rounded,
-          iconColor: const Color(0xFF16A34A),
-          bgColor: const Color(0xFFF0FDF4),
-        );
-      case NotificationCategory.info:
-        return _CategoryStyle(
-          icon: Icons.info_rounded,
-          iconColor: const Color(0xFF0D9488),
-          bgColor: const Color(0xFFF0FDFA),
-        );
-    }
-  }
-}
-
-class _CategoryStyle {
-  final IconData icon;
-  final Color iconColor;
-  final Color bgColor;
-
-  _CategoryStyle({
-    required this.icon,
-    required this.iconColor,
-    required this.bgColor,
-  });
+  (IconData, Color, Color) _categoryStyle(NotificationCategory category) =>
+      switch (category) {
+        NotificationCategory.antrean => (
+          Icons.confirmation_number_rounded,
+          const Color(0xFF2563EB),
+          const Color(0xFFEFF6FF),
+        ),
+        NotificationCategory.lab => (
+          Icons.biotech_rounded,
+          const Color(0xFF7C3AED),
+          const Color(0xFFF5F3FF),
+        ),
+        NotificationCategory.farmasi => (
+          Icons.medication_rounded,
+          const Color(0xFFD97706),
+          const Color(0xFFFEF3C7),
+        ),
+        NotificationCategory.jadwal => (
+          Icons.calendar_month_rounded,
+          const Color(0xFF16A34A),
+          const Color(0xFFF0FDF4),
+        ),
+        NotificationCategory.info => (
+          Icons.info_rounded,
+          const Color(0xFF0D9488),
+          const Color(0xFFF0FDFA),
+        ),
+      };
 }

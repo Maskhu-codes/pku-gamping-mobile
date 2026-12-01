@@ -15,6 +15,7 @@ import 'package:pku_gamping_app/screens/jadwal_screen.dart';
 import 'package:pku_gamping_app/screens/profile_screen.dart';
 import 'package:pku_gamping_app/screens/queue_screen.dart';
 import 'package:pku_gamping_app/services/antrean_service.dart';
+import 'package:pku_gamping_app/services/app_notification_service.dart';
 import 'package:pku_gamping_app/widgets/app_bottom_nav.dart';
 import 'package:pku_gamping_app/widgets/guest/guest_guard.dart';
 import 'package:pku_gamping_app/widgets/notifications/home_notification_banner.dart';
@@ -48,8 +49,14 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _currentIndex = widget.initialIndex;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || widget.notification == null) return;
-      TopNotification.show(context, type: widget.notification!);
+      if (!mounted) return;
+      if (widget.notification != null) {
+        TopNotification.show(context, type: widget.notification!);
+      }
+      final pendingRoute = AppNotificationService.consumePendingRoute();
+      if (pendingRoute != null && pendingRoute.isNotEmpty) {
+        Navigator.pushNamed(context, pendingRoute);
+      }
     });
   }
 

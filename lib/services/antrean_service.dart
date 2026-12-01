@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -6,6 +7,7 @@ import 'package:pku_gamping_app/core/network/api_client.dart';
 import 'package:pku_gamping_app/core/session/session_manager.dart';
 import 'package:pku_gamping_app/models/antrean_model.dart';
 import 'package:pku_gamping_app/models/farmasi_antrean_model.dart';
+import 'package:pku_gamping_app/services/app_notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 export 'package:pku_gamping_app/models/antrean_model.dart';
@@ -138,6 +140,7 @@ class AntreanService {
       }
 
       kosongkanAntrean();
+      unawaited(AppNotificationService.onBookingCancelled());
     } on DioException catch (e) {
       throw Exception(
         ApiClient.extractErrorMessage(
@@ -148,6 +151,11 @@ class AntreanService {
     }
   }
 
+  static void _clearActiveQueue() {
+    kosongkanAntrean();
+    unawaited(AppNotificationService.cancelH1Reminder());
+  }
+
   /// Mengambil booking aktif dari backend SIMRS (`GET /booking/aktif`).
   ///
   /// Jika pasien memiliki antrean aktif pada hari ini/ke depan, mengembalikan
@@ -156,7 +164,7 @@ class AntreanService {
   /// dan mengembalikan `null`.
   static Future<AntreanAktifModel?> getBookingAktif() async {
     if (!SessionManager.hasValidSession()) {
-      kosongkanAntrean();
+      _clearActiveQueue();
       return null;
     }
 
@@ -180,21 +188,22 @@ class AntreanService {
           final model = AntreanAktifModel.fromBookingJson(data);
           antreanAktif.value = model;
           await _saveToStorage(model);
+          unawaited(AppNotificationService.syncScheduleForActiveQueue(model));
           return model;
         }
       }
-      kosongkanAntrean();
+      _clearActiveQueue();
       return null;
     } on DioException catch (e) {
       if (e.response?.statusCode == 404 ||
           e.response?.statusCode == 400 ||
           e.response?.data?['status'] == false) {
-        kosongkanAntrean();
+        _clearActiveQueue();
         return null;
       }
       rethrow;
     } catch (_) {
-      kosongkanAntrean();
+      _clearActiveQueue();
       return null;
     }
   }
@@ -250,15 +259,18 @@ class AntreanService {
         if (body['status'] == true && rawData is Map<String, dynamic>) {
           final statusPasien =
               int.tryParse(rawData['status_pasien']?.toString() ?? '0') ?? 0;
-          final sedangDilayani = rawData['sedang_dilayani']?.toString();
+          final sedangDilayani =
+              (rawData['sedang_dilayani'] ?? rawData['nomor_terakhir_dilayani'])?.toString();
+          final jumlahDiDepan = int.tryParse(rawData['jumlah_di_depan']?.toString() ?? '');
 
           final current = antreanAktif.value;
           if (current != null) {
-            final updatedSisaAntrean = AntreanAktifModel.hitungSisaAntrean(
-              nomorAntrean: current.nomorAntrean,
-              sedangDilayani: sedangDilayani,
-              fallback: current.sisaAntrean,
-            );
+            final updatedSisaAntrean = jumlahDiDepan ??
+                AntreanAktifModel.hitungSisaAntrean(
+                  nomorAntrean: current.nomorAntrean,
+                  sedangDilayani: sedangDilayani,
+                  fallback: current.sisaAntrean,
+                );
             final updated = current.copyWith(
               statusPasien: statusPasien,
               sedangDilayaniLive: sedangDilayani,
