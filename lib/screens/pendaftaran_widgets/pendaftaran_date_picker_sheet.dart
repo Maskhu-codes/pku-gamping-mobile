@@ -29,17 +29,32 @@ class PendaftaranDatePickerSheet extends StatefulWidget {
     required this.slots,
     required this.selectedDateIso,
     required this.onDateSelected,
+    this.title = 'Pilih Tanggal Kunjungan',
+    this.subtitle,
+    this.keepOpenOnSelect = false,
+    this.actionLabel,
+    this.onBookPressed,
   });
 
   final List<JadwalSlotModel> slots;
   final String? selectedDateIso;
   final ValueChanged<String> onDateSelected;
+  final String title;
+  final String? subtitle;
+  final bool keepOpenOnSelect;
+  final String? actionLabel;
+  final ValueChanged<String?>? onBookPressed;
 
   static Future<void> show({
     required BuildContext context,
     required List<JadwalSlotModel> slots,
     required String? selectedDateIso,
     required ValueChanged<String> onDateSelected,
+    String title = 'Pilih Tanggal Kunjungan',
+    String? subtitle,
+    bool keepOpenOnSelect = false,
+    String? actionLabel,
+    ValueChanged<String?>? onBookPressed,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -49,6 +64,11 @@ class PendaftaranDatePickerSheet extends StatefulWidget {
         slots: slots,
         selectedDateIso: selectedDateIso,
         onDateSelected: onDateSelected,
+        title: title,
+        subtitle: subtitle,
+        keepOpenOnSelect: keepOpenOnSelect,
+        actionLabel: actionLabel,
+        onBookPressed: onBookPressed,
       ),
     );
   }
@@ -90,12 +110,14 @@ class _PendaftaranDatePickerSheetState
   late final DateTime _minMonth;
   late final DateTime _maxMonth;
   late DateTime _visibleMonth;
+  String? _selectedIso;
   String? _unavailableNotice;
 
   @override
   void initState() {
     super.initState();
     _dayMap = _buildDayMap(widget.slots);
+    _selectedIso = widget.selectedDateIso;
 
     final parsedDates = _dayMap.keys
         .map(DateTime.tryParse)
@@ -178,21 +200,33 @@ class _PendaftaranDatePickerSheetState
       .length;
 
   void _handleDayTap(_DayScheduleInfo info) {
-    if (info.status == _DayScheduleStatus.available) {
-      widget.onDateSelected(info.isoDate);
-      Navigator.pop(context);
+    if (!widget.keepOpenOnSelect) {
+      if (info.status == _DayScheduleStatus.available) {
+        widget.onDateSelected(info.isoDate);
+        Navigator.pop(context);
+        return;
+      }
+      setState(() {
+        _unavailableNotice = info.status == _DayScheduleStatus.closed
+            ? 'Poli tutup pada ${info.hariTanggal}. Silakan pilih tanggal lain yang tersedia.'
+            : 'Kuota pendaftaran penuh pada ${info.hariTanggal}. Silakan pilih tanggal lain yang tersedia.';
+      });
       return;
     }
 
     setState(() {
-      if (info.status == _DayScheduleStatus.closed) {
-        _unavailableNotice =
-            'Poli tutup pada ${info.hariTanggal}. Silakan pilih tanggal lain yang tersedia.';
+      _selectedIso = info.isoDate;
+      if (info.status == _DayScheduleStatus.available) {
+        _unavailableNotice = null;
       } else {
-        _unavailableNotice =
-            'Kuota pendaftaran penuh pada ${info.hariTanggal}. Silakan pilih tanggal lain yang tersedia.';
+        _unavailableNotice = info.status == _DayScheduleStatus.closed
+            ? 'Poli tutup pada ${info.hariTanggal}. Silakan pilih tanggal lain yang tersedia.'
+            : 'Kuota pendaftaran penuh pada ${info.hariTanggal}. Silakan pilih tanggal lain yang tersedia.';
       }
     });
+    if (info.status == _DayScheduleStatus.available) {
+      widget.onDateSelected(info.isoDate);
+    }
   }
 
   @override
@@ -209,237 +243,443 @@ class _PendaftaranDatePickerSheetState
 
     return SafeArea(
       top: false,
-      child: Container(
-        key: const Key('pendaftaran_date_picker_sheet'),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.88,
         ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Drag Handle
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Header Sheet
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Pilih Tanggal Kunjungan',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: kPendaftaranInk,
-                        fontFamily: kPendaftaranFontFamily,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '$_availableDatesCount tanggal praktik tersedia (45 hari ke depan)',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: kPendaftaranMuted,
-                        fontFamily: kPendaftaranFontFamily,
-                      ),
-                    ),
-                  ],
+        child: Container(
+          key: const Key('pendaftaran_date_picker_sheet'),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Drag Handle
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
                 ),
-                IconButton(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                  color: kPendaftaranMuted,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            // Navigasi Bulan (< November 2026 >)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.primarySoft,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.primaryTintBorder),
               ),
-              child: Row(
+              const SizedBox(height: 12),
+
+              // Header Sheet
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _MonthNavButton(
-                    icon: Icons.chevron_left_rounded,
-                    enabled: _canGoPrev,
-                    onTap: () => _changeMonth(-1),
-                  ),
-                  Text(
-                    '${_monthNames[_visibleMonth.month]} ${_visibleMonth.year}',
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primaryDark,
-                      fontFamily: kPendaftaranFontFamily,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: kPendaftaranInk,
+                            fontFamily: kPendaftaranFontFamily,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.subtitle != null
+                              ? '${widget.subtitle} • $_availableDatesCount tanggal tersedia (45 hari)'
+                              : '$_availableDatesCount tanggal praktik tersedia (45 hari ke depan)',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: kPendaftaranMuted,
+                            fontFamily: kPendaftaranFontFamily,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  _MonthNavButton(
-                    icon: Icons.chevron_right_rounded,
-                    enabled: _canGoNext,
-                    onTap: () => _changeMonth(1),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    color: kPendaftaranMuted,
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 14),
+              const SizedBox(height: 12),
 
-            // Header Hari (Sen - Min)
-            Row(
-              children: _weekdayLabels.map((label) {
-                final isSunday = label == 'Min';
-                return Expanded(
-                  child: Center(
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: isSunday
-                            ? const Color(0xFFDC2626).withValues(alpha: 0.75)
-                            : kPendaftaranMuted,
-                        fontFamily: kPendaftaranFontFamily,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 8),
-
-            // Grid Kalender Bulanan
-            Column(
-              children: List.generate(rowCount, (row) {
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Row(
-                    children: List.generate(7, (col) {
-                      final cellIndex = row * 7 + col;
-                      final dayNum = cellIndex - leadingEmpty + 1;
-                      if (dayNum < 1 || dayNum > daysInMonth) {
-                        return const Expanded(child: SizedBox(height: 44));
-                      }
-
-                      final date = DateTime(
-                        _visibleMonth.year,
-                        _visibleMonth.month,
-                        dayNum,
-                      );
-                      final iso = _toIso(date);
-                      final info = _dayMap[iso];
-                      final isSelected = iso == widget.selectedDateIso;
-                      final isToday = iso == todayIso;
-
-                      return Expanded(
-                        child: _buildDayCell(
-                          dayNum: dayNum,
-                          iso: iso,
-                          info: info,
-                          isSelected: isSelected,
-                          isToday: isToday,
+              // Grid Kalender Bulanan (Scrollable agar footer aksi tetap terlihat di layar pendek)
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Navigasi Bulan (< November 2026 >)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 6,
                         ),
-                      );
-                    }),
-                  ),
-                );
-              }),
-            ),
-            const SizedBox(height: 10),
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySoft,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: AppColors.primaryTintBorder),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            _MonthNavButton(
+                              icon: Icons.chevron_left_rounded,
+                              enabled: _canGoPrev,
+                              onTap: () => _changeMonth(-1),
+                            ),
+                            Text(
+                              '${_monthNames[_visibleMonth.month]} ${_visibleMonth.year}',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primaryDark,
+                                fontFamily: kPendaftaranFontFamily,
+                              ),
+                            ),
+                            _MonthNavButton(
+                              icon: Icons.chevron_right_rounded,
+                              enabled: _canGoNext,
+                              onTap: () => _changeMonth(1),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
 
-            // Info Inline saat tanggal Penuh / Tutup ditap
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 180),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              child: _unavailableNotice != null
-                  ? Container(
-                      key: ValueKey(_unavailableNotice),
-                      width: double.infinity,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
+                      // Header Hari (Sen - Min)
+                      Row(
+                        children: _weekdayLabels.map((label) {
+                          final isSunday = label == 'Min';
+                          return Expanded(
+                            child: Center(
+                              child: Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: isSunday
+                                      ? const Color(0xFFDC2626)
+                                          .withValues(alpha: 0.75)
+                                      : kPendaftaranMuted,
+                                  fontFamily: kPendaftaranFontFamily,
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
                       ),
-                      decoration: BoxDecoration(
-                        color: AppColors.goldSoft,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.goldBorder),
+                      const SizedBox(height: 8),
+
+                      // Grid Kalender Bulanan
+                      Column(
+                        children: List.generate(rowCount, (row) {
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              children: List.generate(7, (col) {
+                                final cellIndex = row * 7 + col;
+                                final dayNum = cellIndex - leadingEmpty + 1;
+                                if (dayNum < 1 || dayNum > daysInMonth) {
+                                  return const Expanded(
+                                    child: SizedBox(height: 44),
+                                  );
+                                }
+
+                                final date = DateTime(
+                                  _visibleMonth.year,
+                                  _visibleMonth.month,
+                                  dayNum,
+                                );
+                                final iso = _toIso(date);
+                                final info = _dayMap[iso];
+                                final isSelected = iso == _selectedIso;
+                                final isToday = iso == todayIso;
+
+                                return Expanded(
+                                  child: _buildDayCell(
+                                    dayNum: dayNum,
+                                    iso: iso,
+                                    info: info,
+                                    isSelected: isSelected,
+                                    isToday: isToday,
+                                  ),
+                                );
+                              }),
+                            ),
+                          );
+                        }),
                       ),
+                      const SizedBox(height: 8),
+
+                      // Info Inline saat tanggal Penuh / Tutup ditap
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        child: _unavailableNotice != null
+                            ? Container(
+                                key: ValueKey(_unavailableNotice),
+                                width: double.infinity,
+                                margin: const EdgeInsets.only(bottom: 10),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.goldSoft,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppColors.goldBorder,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.info_outline_rounded,
+                                      size: 16,
+                                      color: AppColors.goldText,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        _unavailableNotice!,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w500,
+                                          color: AppColors.goldText,
+                                          height: 1.35,
+                                          fontFamily: kPendaftaranFontFamily,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+
+                      // Legenda Minimalis
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.cardBorder),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: const [
+                            _LegendDot(
+                              color: AppColors.primary,
+                              label: 'Tersedia',
+                            ),
+                            SizedBox(width: 18),
+                            _LegendDot(
+                              color: Color(0xFFEF4444),
+                              label: 'Penuh / Tutup',
+                            ),
+                            SizedBox(width: 18),
+                            _LegendDot(
+                              color: Color(0xFFCBD5E1),
+                              label: 'Tidak Praktik',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              if (widget.keepOpenOnSelect) _buildDayScheduleFooter(context),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDayScheduleFooter(BuildContext context) {
+    if (widget.slots.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(
+          children: [
+            const Text(
+              'Belum ada jadwal praktik tersedia dalam 45 hari ke depan untuk dokter ini.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                color: kPendaftaranMuted,
+                fontFamily: kPendaftaranFontFamily,
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 44,
+              child: OutlinedButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Tutup'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final selectedIso = _selectedIso;
+    final daySlots = selectedIso == null
+        ? const <JadwalSlotModel>[]
+        : widget.slots.where((s) => s.tanggal.trim() == selectedIso).toList();
+    final hasBookableSlot =
+        daySlots.any((s) => s.canBook && !s.isPenuh && !s.isClosed);
+    final dateTitle = daySlots.isNotEmpty
+        ? daySlots.first.hariTanggal
+        : (selectedIso != null
+            ? JadwalSlotModel.formatTanggalIndo(selectedIso)
+            : 'Pilih tanggal pada kalender');
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.cardBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  dateTitle,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: kPendaftaranInk,
+                    fontFamily: kPendaftaranFontFamily,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (daySlots.isEmpty)
+                  const Text(
+                    'Ketuk tanggal bertitik biru untuk melihat jam praktik.',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: kPendaftaranMuted,
+                      fontFamily: kPendaftaranFontFamily,
+                    ),
+                  )
+                else
+                  ...daySlots.map((slot) {
+                    final available =
+                        slot.canBook && !slot.isPenuh && !slot.isClosed;
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
                       child: Row(
                         children: [
-                          const Icon(
-                            Icons.info_outline_rounded,
-                            size: 16,
-                            color: AppColors.goldText,
+                          Icon(
+                            Icons.access_time_rounded,
+                            size: 14,
+                            color: available
+                                ? AppColors.primary
+                                : const Color(0xFF94A3B8),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              _unavailableNotice!,
+                              '${slot.shift} • ${slot.jam}',
                               style: const TextStyle(
                                 fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.goldText,
-                                height: 1.35,
+                                fontWeight: FontWeight.w600,
+                                color: kPendaftaranInk,
+                                fontFamily: kPendaftaranFontFamily,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: available
+                                  ? AppColors.primarySoft
+                                  : kPendaftaranSlotFullBg,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              slot.kuotaLabel,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: available
+                                    ? AppColors.primary
+                                    : kPendaftaranSlotFullText,
                                 fontFamily: kPendaftaranFontFamily,
                               ),
                             ),
                           ),
                         ],
                       ),
-                    )
-                  : const SizedBox.shrink(),
+                    );
+                  }),
+              ],
             ),
-
-            // Legenda Minimalis
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.cardBorder),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: const [
-                  _LegendDot(
-                    color: AppColors.primary,
-                    label: 'Tersedia',
+          ),
+          if (widget.onBookPressed != null) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: ElevatedButton(
+                onPressed: hasBookableSlot
+                    ? () => widget.onBookPressed!(selectedIso)
+                    : null,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: const Color(0xFFE2E8F0),
+                  disabledForegroundColor: const Color(0xFF94A3B8),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  SizedBox(width: 18),
-                  _LegendDot(
-                    color: Color(0xFFEF4444),
-                    label: 'Penuh / Tutup',
+                ),
+                child: Text(
+                  hasBookableSlot
+                      ? (widget.actionLabel ?? 'Daftar Antrean')
+                      : 'Pilih Tanggal yang Tersedia',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    fontFamily: kPendaftaranFontFamily,
                   ),
-                  SizedBox(width: 18),
-                  _LegendDot(
-                    color: Color(0xFFCBD5E1),
-                    label: 'Tidak Praktik',
-                  ),
-                ],
+                ),
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }

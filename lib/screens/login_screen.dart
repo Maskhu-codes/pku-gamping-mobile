@@ -82,9 +82,10 @@ class _LoginScreenState extends State<LoginScreen>
   Future<void> _handleGuestMode() async {
     await SessionManager.setGuestMode(true);
     if (!mounted) return;
-    Navigator.pushReplacementNamed(
+    Navigator.pushNamedAndRemoveUntil(
       context,
       AppRoutes.home,
+      (route) => false,
     );
   }
 
@@ -120,9 +121,10 @@ class _LoginScreenState extends State<LoginScreen>
         throw Exception('Token login tidak berhasil disimpan.');
       }
 
-      Navigator.pushReplacementNamed(
+      Navigator.pushNamedAndRemoveUntil(
         context,
         AppRoutes.home,
+        (route) => false,
         arguments: TopNotificationType.loginSuccess,
       );
     } catch (e) {

@@ -163,6 +163,7 @@ class AppRouter {
           PendaftaranScreen(
             initialDokter: args?['initialDokter'] as DokterJadwal?,
             initialPoliNama: args?['initialPoliNama'] as String?,
+            initialTanggalIso: args?['initialTanggalIso'] as String?,
           ),
           settings: settings,
         );

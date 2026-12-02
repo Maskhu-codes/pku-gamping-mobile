@@ -11,9 +11,11 @@ class JadwalDokterList extends StatelessWidget {
   const JadwalDokterList({
     super.key,
     required this.dokterList,
+    this.onDokterTap,
   });
 
   final List<DokterJadwal> dokterList;
+  final ValueChanged<DokterJadwal>? onDokterTap;
 
   @override
   Widget build(BuildContext context) {
@@ -40,21 +42,26 @@ class JadwalDokterList extends StatelessWidget {
         child: Column(
           children: List.generate(dokterList.length, (index) {
             final isLast = index == dokterList.length - 1;
+            final dokter = dokterList[index];
             return JadwalDokterCard(
-              dokter: dokterList[index],
+              dokter: dokter,
               showDivider: !isLast,
               onTap: () {
+                if (onDokterTap != null) {
+                  onDokterTap!(dokter);
+                  return;
+                }
                 if (SessionManager.isGuest) {
                   GuestLoginPromptDialog.show(
                     context,
-                    dokterName: dokterList[index].nama,
-                    poliName: dokterList[index].poli,
+                    dokterName: dokter.nama,
+                    poliName: dokter.poli,
                   );
                   return;
                 }
                 Navigator.of(context).pushNamed(
                   AppRoutes.pendaftaran,
-                  arguments: {'initialDokter': dokterList[index]},
+                  arguments: {'initialDokter': dokter},
                 );
               },
             );
@@ -102,7 +109,7 @@ class JadwalDokterList extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Belum ada jadwal dokter pada\nhari atau poli yang dipilih.',
+            'Belum ada dokter atau jadwal praktik\npada poli atau pencarian ini.',
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,

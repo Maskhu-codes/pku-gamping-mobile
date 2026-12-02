@@ -8,11 +8,14 @@ import 'package:intl/intl.dart';
 import 'package:pku_gamping_app/core/config/app_config.dart';
 import 'package:pku_gamping_app/core/network/api_client.dart';
 import 'package:pku_gamping_app/core/routes/app_routes.dart';
+import 'package:pku_gamping_app/core/session/session_manager.dart';
 import 'package:pku_gamping_app/models/dokter_jadwal_model.dart';
 import 'package:pku_gamping_app/models/pendaftaran_model.dart';
 import 'package:pku_gamping_app/screens/jadwal_screen.dart';
+import 'package:pku_gamping_app/screens/login_screen.dart';
 import 'package:pku_gamping_app/services/pendaftaran_service.dart';
 import 'package:pku_gamping_app/services/simrs_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _RealHttpOverrides extends HttpOverrides {}
 
@@ -185,129 +188,145 @@ void main() {
   group('JadwalScreen SIMRS Integration Widget Tests', () {
     late HttpClientAdapter originalAdapter;
 
-    setUp(() {
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      await SessionManager.init();
       originalAdapter = ApiClient.dio.httpClientAdapter;
     });
 
-    tearDown(() {
+    tearDown(() async {
       ApiClient.dio.httpClientAdapter = originalAdapter;
+      await SessionManager.clearSession();
     });
 
+    ResponseBody jsonOk(Map<String, dynamic> data) => ResponseBody.fromString(
+          jsonEncode(data),
+          200,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+
     testWidgets(
-      'Memuat poli & jadwal dari API SIMRS, memetakan status, dan meneruskan kode SIMRS ke PendaftaranScreen',
+      'Memuat poli & seluruh dokter, membuka kalender 45 hari saat tap dokter, dan meneruskan tanggal ke PendaftaranScreen',
       (tester) async {
-        final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
-        final tomorrowStr = DateFormat('yyyy-MM-dd')
-            .format(DateTime.now().add(const Duration(days: 1)));
+        final now = DateTime.now();
+        final todayStr = DateFormat('yyyy-MM-dd').format(now);
+        final day10 = DateTime(now.year, now.month, now.day + 10);
+        final day17 = DateTime(now.year, now.month, now.day + 17);
+        final day10Str = DateFormat('yyyy-MM-dd').format(day10);
+        final day17Str = DateFormat('yyyy-MM-dd').format(day17);
 
         ApiClient.dio.httpClientAdapter = _MockHttpClientAdapter((options) {
           if (options.path.contains('/layanan/list')) {
-            return ResponseBody.fromString(
-              jsonEncode({
-                'status': true,
-                'data': [
-                  {'fs_kd_layanan': 'P003', 'fs_nm_layanan': 'ANAK'},
-                  {'fs_kd_layanan': 'P001', 'fs_nm_layanan': 'DALAM'},
-                ],
-              }),
-              200,
-              headers: {
-                Headers.contentTypeHeader: [Headers.jsonContentType],
-              },
-            );
+            return jsonOk({
+              'status': true,
+              'data': [
+                {'fs_kd_layanan': 'P003', 'fs_nm_layanan': 'ANAK'},
+                {'fs_kd_layanan': 'P001', 'fs_nm_layanan': 'DALAM'},
+              ],
+            });
           }
           if (options.path.contains('/dokter/list')) {
-            return ResponseBody.fromString(
-              jsonEncode({
-                'status': true,
-                'data': [
-                  {
-                    'fs_kd_peg': 'S379',
-                    'fs_nm_peg': 'dr. Gina Puspita, Sp.A',
-                    'fs_kd_layanan': 'P003',
-                    'fs_nm_layanan': 'ANAK',
-                  },
-                  {
-                    'fs_kd_peg': 'S380',
-                    'fs_nm_peg': 'dr. Penuh Test, Sp.A',
-                    'fs_kd_layanan': 'P003',
-                    'fs_nm_layanan': 'ANAK',
-                  },
-                ],
-              }),
-              200,
-              headers: {
-                Headers.contentTypeHeader: [Headers.jsonContentType],
-              },
-            );
+            return jsonOk({
+              'status': true,
+              'data': [
+                {
+                  'fs_kd_peg': 'S379',
+                  'fs_nm_peg': 'dr. Gina Puspita, Sp.A',
+                  'fs_kd_layanan': 'P003',
+                  'fs_nm_layanan': 'ANAK',
+                },
+                {
+                  'fs_kd_peg': 'S380',
+                  'fs_nm_peg': 'dr. Penuh Test, Sp.A',
+                  'fs_kd_layanan': 'P003',
+                  'fs_nm_layanan': 'ANAK',
+                },
+                {
+                  'fs_kd_peg': 'S381',
+                  'fs_nm_peg': 'dr. Minggu Depan, Sp.A',
+                  'fs_kd_layanan': 'P003',
+                  'fs_nm_layanan': 'ANAK',
+                },
+              ],
+            });
           }
           if (options.path.contains('/jadwal/list')) {
             final kdMedis = options.queryParameters['fs_kd_petugas_medis'];
             if (kdMedis == 'S379') {
-              return ResponseBody.fromString(
-                jsonEncode({
-                  'status': true,
-                  'data': [
-                    {
-                      'FS_KD_DOKTER': 'S379',
-                      'FS_KD_LAYANAN': 'P003',
-                      'FS_JAM_MULAI': '08:00',
-                      'FS_JAM_SELESAI': '11:00',
-                      'FN_MAX': '30',
-                      'fd_tgl': todayStr,
-                      'is_closed': false,
-                      'is_full': false,
-                      'can_book': true,
-                      'terdaftar': 5,
-                    },
-                    {
-                      'FS_KD_DOKTER': 'S379',
-                      'FS_KD_LAYANAN': 'P003',
-                      'FS_JAM_MULAI': '16:00',
-                      'FS_JAM_SELESAI': '18:00',
-                      'FN_MAX': '30',
-                      'fd_tgl': tomorrowStr,
-                      'is_closed': true,
-                      'is_full': false,
-                      'can_book': false,
-                      'terdaftar': 0,
-                    },
-                  ],
-                }),
-                200,
-                headers: {
-                  Headers.contentTypeHeader: [Headers.jsonContentType],
-                },
-              );
-            }
-            return ResponseBody.fromString(
-              jsonEncode({
+              return jsonOk({
                 'status': true,
                 'data': [
                   {
-                    'FS_KD_DOKTER': 'S380',
+                    'FS_KD_DOKTER': 'S379',
                     'FS_KD_LAYANAN': 'P003',
-                    'FS_JAM_MULAI': '13:00',
-                    'FS_JAM_SELESAI': '15:00',
-                    'FN_MAX': '20',
+                    'FS_JAM_MULAI': '08:00',
+                    'FS_JAM_SELESAI': '11:00',
+                    'FN_MAX': '30',
                     'fd_tgl': todayStr,
                     'is_closed': false,
-                    'is_full': true,
-                    'can_book': false,
-                    'terdaftar': 20,
+                    'is_full': false,
+                    'can_book': true,
+                    'terdaftar': 5,
                   },
                 ],
-              }),
-              200,
-              headers: {
-                Headers.contentTypeHeader: [Headers.jsonContentType],
-              },
-            );
+              });
+            }
+            if (kdMedis == 'S381') {
+              return jsonOk({
+                'status': true,
+                'data': [
+                  {
+                    'FS_KD_DOKTER': 'S381',
+                    'FS_KD_LAYANAN': 'P003',
+                    'FS_JAM_MULAI': '09:00',
+                    'FS_JAM_SELESAI': '11:00',
+                    'FN_MAX': '20',
+                    'fd_tgl': day10Str,
+                    'is_closed': false,
+                    'is_full': false,
+                    'can_book': true,
+                    'terdaftar': 2,
+                  },
+                  {
+                    'FS_KD_DOKTER': 'S381',
+                    'FS_KD_LAYANAN': 'P003',
+                    'FS_JAM_MULAI': '15:00',
+                    'FS_JAM_SELESAI': '17:00',
+                    'FN_MAX': '20',
+                    'fd_tgl': day17Str,
+                    'is_closed': false,
+                    'is_full': false,
+                    'can_book': true,
+                    'terdaftar': 1,
+                  },
+                ],
+              });
+            }
+            return jsonOk({
+              'status': true,
+              'data': [
+                {
+                  'FS_KD_DOKTER': 'S380',
+                  'FS_KD_LAYANAN': 'P003',
+                  'FS_JAM_MULAI': '13:00',
+                  'FS_JAM_SELESAI': '15:00',
+                  'FN_MAX': '20',
+                  'fd_tgl': todayStr,
+                  'is_closed': false,
+                  'is_full': true,
+                  'can_book': false,
+                  'terdaftar': 20,
+                },
+              ],
+            });
           }
           return ResponseBody.fromString('{}', 404);
         });
 
         DokterJadwal? navigatedDokter;
+        String? navigatedTanggalIso;
         await tester.pumpWidget(
           MaterialApp(
             home: const JadwalScreen(embedded: true),
@@ -315,6 +334,7 @@ void main() {
               if (settings.name == AppRoutes.pendaftaran) {
                 final args = settings.arguments as Map<String, dynamic>?;
                 navigatedDokter = args?['initialDokter'] as DokterJadwal?;
+                navigatedTanggalIso = args?['initialTanggalIso'] as String?;
                 return MaterialPageRoute(
                   builder: (_) => const Scaffold(body: Text('Pendaftaran Target')),
                 );
@@ -327,19 +347,112 @@ void main() {
 
         // Tidak ada dokter dummy statis
         expect(find.text('dr. H. Ahmad Farhan, Sp.PD'), findsNothing);
-        // Dokter real dari API tampil dengan status yang benar
+        // Semua dokter poli tampil meski dokter S381 baru praktik > 7 hari ke depan
         expect(find.text('dr. Gina Puspita, Sp.A'), findsOneWidget);
         expect(find.text('dr. Penuh Test, Sp.A'), findsOneWidget);
-        expect(find.text('Tersedia'), findsOneWidget);
+        expect(find.text('dr. Minggu Depan, Sp.A'), findsOneWidget);
+        expect(find.text('Tersedia'), findsNWidgets(2));
         expect(find.text('Penuh'), findsOneWidget);
 
-        // Tap kartu dokter -> meneruskan fsKdLayanan & fsKdPetugasMedis asli SIMRS
-        await tester.tap(find.text('dr. Gina Puspita, Sp.A'));
+        // Tap dokter yang praktiknya di minggu ke-2 -> buka kalender 45 hari
+        await tester.tap(find.text('dr. Minggu Depan, Sp.A'));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('pendaftaran_date_picker_sheet')), findsOneWidget);
+        expect(find.textContaining('09:00 - 11:00 WIB'), findsOneWidget);
+
+        if (day17.month != day10.month) {
+          await tester.tap(find.byIcon(Icons.chevron_right_rounded));
+          await tester.pumpAndSettle();
+        }
+        final day17Finder = find.byKey(Key('calendar_day_$day17Str'));
+        await tester.ensureVisible(day17Finder);
+        await tester.pumpAndSettle();
+        await tester.tap(day17Finder);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('15:00 - 17:00 WIB'), findsOneWidget);
+
+        await tester.tap(find.text('Daftar Antrean'));
         await tester.pumpAndSettle();
 
         expect(navigatedDokter, isNotNull);
         expect(navigatedDokter!.fsKdLayanan, 'P003');
-        expect(navigatedDokter!.fsKdPetugasMedis, 'S379');
+        expect(navigatedDokter!.fsKdPetugasMedis, 'S381');
+        expect(navigatedTanggalIso, day17Str);
+      },
+    );
+
+    testWidgets(
+      'Mode Tamu dapat melihat kalender 45 hari dokter dan baru muncul dialog login saat ketuk Daftar',
+      (tester) async {
+        await SessionManager.setGuestMode(true);
+        final futureStr = DateFormat('yyyy-MM-dd')
+            .format(DateTime.now().add(const Duration(days: 12)));
+
+        ApiClient.dio.httpClientAdapter = _MockHttpClientAdapter((options) {
+          if (options.path.contains('/layanan/list')) {
+            return jsonOk({
+              'status': true,
+              'data': [
+                {'fs_kd_layanan': 'P001', 'fs_nm_layanan': 'DALAM'},
+              ],
+            });
+          }
+          if (options.path.contains('/dokter/list')) {
+            return jsonOk({
+              'status': true,
+              'data': [
+                {
+                  'fs_kd_peg': 'S100',
+                  'fs_nm_peg': 'dr. Tamu Test, Sp.PD',
+                  'fs_kd_layanan': 'P001',
+                  'fs_nm_layanan': 'DALAM',
+                },
+              ],
+            });
+          }
+          if (options.path.contains('/jadwal/list')) {
+            return jsonOk({
+              'status': true,
+              'data': [
+                {
+                  'FS_KD_DOKTER': 'S100',
+                  'FS_KD_LAYANAN': 'P001',
+                  'FS_JAM_MULAI': '09:00',
+                  'FS_JAM_SELESAI': '12:00',
+                  'FN_MAX': '25',
+                  'fd_tgl': futureStr,
+                  'is_closed': false,
+                  'is_full': false,
+                  'can_book': true,
+                  'terdaftar': 3,
+                },
+              ],
+            });
+          }
+          return ResponseBody.fromString('{}', 404);
+        });
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: JadwalScreen(embedded: true, isGuestMode: true),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('dr. Tamu Test, Sp.PD'));
+        await tester.pumpAndSettle();
+
+        // Kalender 45 hari terbuka untuk tamu tanpa langsung terblokir dialog login
+        expect(find.byKey(const Key('pendaftaran_date_picker_sheet')), findsOneWidget);
+        expect(find.textContaining('09:00 - 12:00 WIB'), findsOneWidget);
+        expect(find.text('Masuk untuk Daftar Antrean'), findsOneWidget);
+        expect(find.text('Akses Pendaftaran Terbatas'), findsNothing);
+
+        // Saat tamu mengetuk tombol daftar di dalam sheet, baru tampil dialog login
+        await tester.tap(find.text('Masuk untuk Daftar Antrean'));
+        await tester.pumpAndSettle();
+        expect(find.text('Akses Pendaftaran Terbatas'), findsOneWidget);
       },
     );
 
@@ -364,6 +477,199 @@ void main() {
       expect(find.text('Gagal Memuat Jadwal'), findsOneWidget);
       expect(find.text('Coba Lagi'), findsOneWidget);
     });
+
+    testWidgets(
+      'Error /jadwal/list tidak tersimpan di cache sehingga pindah poli dan balik lagi memuat ulang jadwal',
+      (tester) async {
+        final now = DateTime.now();
+        final futureStr =
+            DateFormat('yyyy-MM-dd').format(DateTime(now.year, now.month, now.day + 5));
+        var failAnakJadwal = true;
+
+        ApiClient.dio.httpClientAdapter = _MockHttpClientAdapter((options) {
+          if (options.path.contains('/layanan/list')) {
+            return jsonOk({
+              'status': true,
+              'data': [
+                {'fs_kd_layanan': 'P003', 'fs_nm_layanan': 'ANAK'},
+                {'fs_kd_layanan': 'P001', 'fs_nm_layanan': 'DALAM'},
+              ],
+            });
+          }
+          if (options.path.contains('/dokter/list')) {
+            final poli = options.queryParameters['fs_kd_layanan'];
+            if (poli == 'P003') {
+              return jsonOk({
+                'status': true,
+                'data': [
+                  {
+                    'fs_kd_peg': 'S379',
+                    'fs_nm_peg': 'dr. Gina Puspita, Sp.A',
+                    'fs_kd_layanan': 'P003',
+                    'fs_nm_layanan': 'ANAK',
+                  },
+                ],
+              });
+            }
+            return jsonOk({
+              'status': true,
+              'data': [
+                {
+                  'fs_kd_peg': 'S100',
+                  'fs_nm_peg': 'dr. Barkah, Sp.PD',
+                  'fs_kd_layanan': 'P001',
+                  'fs_nm_layanan': 'DALAM',
+                },
+              ],
+            });
+          }
+          if (options.path.contains('/jadwal/list')) {
+            final poli = options.queryParameters['fs_kd_layanan'];
+            if (poli == 'P003' && failAnakJadwal) {
+              return ResponseBody.fromString(
+                jsonEncode({'status': false, 'message': 'Timeout SIMRS'}),
+                500,
+                headers: {
+                  Headers.contentTypeHeader: [Headers.jsonContentType],
+                },
+              );
+            }
+            return jsonOk({
+              'status': true,
+              'data': [
+                {
+                  'FS_KD_DOKTER': options.queryParameters['fs_kd_petugas_medis'],
+                  'FS_KD_LAYANAN': poli,
+                  'FS_JAM_MULAI': '16:00',
+                  'FS_JAM_SELESAI': '18:00',
+                  'FN_MAX': '20',
+                  'fd_tgl': futureStr,
+                  'is_closed': false,
+                  'is_full': false,
+                  'can_book': true,
+                  'terdaftar': 1,
+                },
+              ],
+            });
+          }
+          return ResponseBody.fromString('{}', 404);
+        });
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: JadwalScreen(embedded: true),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Gagal Memuat Jadwal'), findsOneWidget);
+        expect(find.text('Belum ada jadwal praktik'), findsNothing);
+
+        // Perbaiki response ANAK, pindah ke DALAM, lalu kembali ke ANAK
+        failAnakJadwal = false;
+        await tester.tap(find.text('ANAK'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('DALAM').last);
+        await tester.pumpAndSettle();
+        expect(find.text('dr. Barkah, Sp.PD'), findsOneWidget);
+
+        await tester.tap(find.text('DALAM').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('ANAK').last);
+        await tester.pumpAndSettle();
+
+        expect(find.text('dr. Gina Puspita, Sp.A'), findsOneWidget);
+        expect(find.textContaining('16:00–18:00 WIB'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Empty state pencarian jadwal menampilkan pesan poli atau pencarian (tanpa hari)',
+      (tester) async {
+        ApiClient.dio.httpClientAdapter = _MockHttpClientAdapter((options) {
+          if (options.path.contains('/layanan/list')) {
+            return jsonOk({
+              'status': true,
+              'data': [
+                {'fs_kd_layanan': 'P003', 'fs_nm_layanan': 'ANAK'},
+              ],
+            });
+          }
+          if (options.path.contains('/dokter/list')) {
+            return jsonOk({'status': true, 'data': []});
+          }
+          return ResponseBody.fromString('{}', 404);
+        });
+
+        await tester.pumpWidget(
+          const MaterialApp(home: JadwalScreen(embedded: true)),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Belum ada dokter atau jadwal praktik\npada poli atau pencarian ini.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Login setelah didorong dari Mode Tamu menghapus back stack sebelumnya',
+      (tester) async {
+        await SessionManager.setGuestMode(true);
+        ApiClient.dio.httpClientAdapter = _MockHttpClientAdapter((options) {
+          if (options.path.contains('/auth/login')) {
+            return jsonOk({
+              'status': true,
+              'token': 'jwt-after-guest',
+              'data': {
+                'fs_mr': '001122',
+                'fs_nm_pasien': 'Pasien Login',
+                'fs_email': 'pasien@example.com',
+              },
+            });
+          }
+          return ResponseBody.fromString('{}', 404);
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            routes: {
+              AppRoutes.login: (_) => const LoginScreen(),
+              AppRoutes.home: (_) => const Scaffold(body: Text('HOME_ROOT')),
+            },
+            home: Builder(
+              builder: (ctx) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.pushNamed(ctx, AppRoutes.login),
+                  child: const Text('STALE_GUEST_SCREEN'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('STALE_GUEST_SCREEN'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byType(TextFormField).first,
+          'pasien@example.com',
+        );
+        await tester.enterText(find.byType(TextFormField).last, 'secret123');
+        final masukBtn = find.text('Masuk');
+        await tester.ensureVisible(masukBtn);
+        await tester.tap(masukBtn);
+        await tester.pumpAndSettle();
+
+        expect(find.text('HOME_ROOT'), findsOneWidget);
+        expect(find.text('STALE_GUEST_SCREEN'), findsNothing);
+        expect(
+          Navigator.of(tester.element(find.text('HOME_ROOT'))).canPop(),
+          isFalse,
+        );
+      },
+    );
   });
 }
 

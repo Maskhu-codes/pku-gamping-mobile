@@ -73,27 +73,39 @@ class JadwalDokterCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
 
-                      // Jam Praktik
+                      // Jam Praktik / Ringkasan Jadwal Terdekat
                       Row(
                         children: [
                           const Icon(
-                            Icons.access_time_rounded,
+                            Icons.calendar_month_rounded,
                             size: 14,
                             color: kMuted,
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            dokter.jamSelesai.trim().isNotEmpty
-                                ? '${dokter.jamMulai}–${dokter.jamSelesai} WIB'
-                                : (dokter.jamMulai.contains('WIB')
-                                    ? dokter.jamMulai
-                                    : '${dokter.jamMulai} WIB'),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: kMuted,
-                              fontFamily: kFontFamily,
+                          Expanded(
+                            child: Text(
+                              _resolveScheduleText(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: kMuted,
+                                fontFamily: kFontFamily,
+                              ),
                             ),
                           ),
+                          if (dokter.totalHariPraktik > 0) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              '${dokter.totalHariPraktik} hari',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: kPrimaryBlue,
+                                fontFamily: kFontFamily,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ],
@@ -120,6 +132,21 @@ class JadwalDokterCard extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _resolveScheduleText() {
+    if (dokter.jadwalRingkas?.trim().isNotEmpty == true) {
+      return dokter.jadwalRingkas!.trim();
+    }
+    if (dokter.jamSelesai.trim().isNotEmpty) {
+      return '${dokter.jamMulai}–${dokter.jamSelesai} WIB';
+    }
+    if (dokter.jamMulai.trim().isEmpty || dokter.jamMulai.trim() == '-') {
+      return 'Belum ada jadwal praktik';
+    }
+    return dokter.jamMulai.contains('WIB')
+        ? dokter.jamMulai
+        : '${dokter.jamMulai} WIB';
   }
 
   /// Avatar lingkaran dokter. Menampilkan foto jika ada, atau ikon fallback.

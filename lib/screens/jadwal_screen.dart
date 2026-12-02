@@ -1,19 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:intl/date_symbol_data_local.dart';
-import 'package:intl/intl.dart';
 import 'package:pku_gamping_app/core/routes/app_routes.dart';
+import 'package:pku_gamping_app/core/session/session_manager.dart';
 import 'package:pku_gamping_app/models/pendaftaran_model.dart';
+import 'package:pku_gamping_app/screens/pendaftaran_widgets/pendaftaran_date_picker_sheet.dart';
 import 'package:pku_gamping_app/services/pendaftaran_service.dart';
 import 'package:pku_gamping_app/services/simrs_service.dart';
 import 'package:pku_gamping_app/widgets/app_bottom_nav.dart';
 import 'package:pku_gamping_app/widgets/guest/guest_guard.dart';
+import 'package:pku_gamping_app/widgets/guest_login_prompt_dialog.dart';
 import 'package:pku_gamping_app/widgets/hospital_brand_header.dart';
 import 'package:pku_gamping_app/widgets/motion/app_motion.dart';
 import 'jadwal_widgets/jadwal_constants.dart';
-import 'jadwal_widgets/jadwal_date_strip.dart';
 import 'jadwal_widgets/jadwal_dokter_list.dart';
 import 'jadwal_widgets/jadwal_footer_note.dart';
-import 'package:pku_gamping_app/core/session/session_manager.dart';
 import 'jadwal_widgets/jadwal_header.dart';
 import 'jadwal_widgets/jadwal_poli_filter.dart';
 import 'jadwal_widgets/jadwal_search_bar.dart';
@@ -50,9 +49,23 @@ class JadwalScreen extends StatefulWidget {
 }
 
 class _JadwalScreenState extends State<JadwalScreen> {
-  late DateTime _selectedDate;
+  static const _shortMonths = [
+    '',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+
   String _searchQuery = '';
-  bool _localeInitialized = false;
 
   // State data SIMRS
   List<PoliModel> _listPoli = [];
@@ -61,24 +74,15 @@ class _JadwalScreenState extends State<JadwalScreen> {
   bool _isLoadingJadwal = false;
   String? _errorMessage;
 
-  // Cache dokter & slot 45 hari per fs_kd_layanan agar ganti tanggal/poli cepat
+  // Cache dokter & slot 45 hari per fs_kd_layanan agar ganti poli cepat
   final Map<String, List<_DokterWithSlots>> _poliJadwalCache = {};
+  List<_DokterWithSlots> _activeEntries = const [];
   int _loadRequestId = 0;
 
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _selectedDate = DateTime(now.year, now.month, now.day);
-    _initializeLocale();
     _muatDaftarPoli();
-  }
-
-  Future<void> _initializeLocale() async {
-    await initializeDateFormatting('id_ID', null);
-    if (mounted) {
-      setState(() => _localeInitialized = true);
-    }
   }
 
   /// Memuat daftar poliklinik asli dari SIMRS (`GET /layanan/list`)
@@ -125,6 +129,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
     if (!forceRefresh && _poliJadwalCache.containsKey(poli.id)) {
       setState(() {
         _selectedPoli = poli;
+        _activeEntries = _poliJadwalCache[poli.id]!;
         _isLoadingJadwal = false;
         _errorMessage = null;
       });
@@ -134,6 +139,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
     final requestId = ++_loadRequestId;
     setState(() {
       _selectedPoli = poli;
+      _activeEntries = const [];
       _isLoadingJadwal = true;
       _errorMessage = null;
     });
@@ -142,6 +148,8 @@ class _JadwalScreenState extends State<JadwalScreen> {
       final doctors = await PendaftaranService.getListDokter(poliId: poli.id);
       if (!mounted || requestId != _loadRequestId) return;
 
+      var failedCount = 0;
+      Object? firstScheduleError;
       final dokterWithSlots = await Future.wait(
         doctors.map((dokter) async {
           try {
@@ -151,6 +159,8 @@ class _JadwalScreenState extends State<JadwalScreen> {
             );
             return _DokterWithSlots(dokter: dokter, slots: slots);
           } catch (e) {
+            failedCount++;
+            firstScheduleError ??= e;
             debugPrint(
               '[JadwalScreen] Gagal memuat jadwal dokter ${dokter.id}: $e',
             );
@@ -161,13 +171,33 @@ class _JadwalScreenState extends State<JadwalScreen> {
 
       if (!mounted || requestId != _loadRequestId) return;
 
-      setState(() {
+      if (doctors.isNotEmpty && failedCount == doctors.length) {
+        _poliJadwalCache.remove(poli.id);
+        setState(() {
+          _activeEntries = const [];
+          _isLoadingJadwal = false;
+          _errorMessage = firstScheduleError
+              .toString()
+              .replaceFirst('Exception: ', '');
+        });
+        return;
+      }
+
+      if (failedCount == 0) {
         _poliJadwalCache[poli.id] = dokterWithSlots;
+      } else {
+        // Hindari cache parsial agar saat kembali ke poli ini jadwal yang gagal dimuat ulang.
+        _poliJadwalCache.remove(poli.id);
+      }
+
+      setState(() {
+        _activeEntries = dokterWithSlots;
         _isLoadingJadwal = false;
       });
     } catch (e) {
       if (!mounted || requestId != _loadRequestId) return;
       setState(() {
+        _activeEntries = const [];
         _isLoadingJadwal = false;
         _errorMessage = e.toString().replaceFirst('Exception: ', '');
       });
@@ -205,63 +235,149 @@ class _JadwalScreenState extends State<JadwalScreen> {
     return (mulai: fallbackMulai, selesai: '');
   }
 
-  /// Memfilter jadwal dokter SIMRS berdasarkan poli aktif, tanggal terpilih, dan pencarian.
-  List<DokterJadwal> get _filteredDokter {
+  String _formatShortDate(JadwalSlotModel slot) {
+    final iso = slot.tanggal.trim();
+    if (iso.isEmpty) return '';
+    final parsed = DateTime.tryParse(iso);
+    if (parsed == null) return slot.hariTanggal;
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final diffDays = DateTime(parsed.year, parsed.month, parsed.day).difference(today).inDays;
+    if (diffDays == 0) return 'Hari Ini';
+    if (diffDays == 1) return 'Besok';
+
+    final mon = (parsed.month >= 1 && parsed.month <= 12)
+        ? _shortMonths[parsed.month]
+        : '${parsed.month}';
+    final shortDay = slot.namaHari.trim().length >= 3
+        ? '${slot.namaHari.trim().substring(0, 3)}, '
+        : '';
+    return '$shortDay${parsed.day} $mon';
+  }
+
+  String _formatJamText(({String mulai, String selesai}) jamRange) {
+    if (jamRange.selesai.isNotEmpty) {
+      return '${jamRange.mulai}–${jamRange.selesai} WIB';
+    }
+    if (jamRange.mulai.contains('WIB') || jamRange.mulai == '-') {
+      return jamRange.mulai;
+    }
+    return '${jamRange.mulai} WIB';
+  }
+
+  /// Memfilter dokter pada poli terpilih berdasarkan kata kunci pencarian (tanpa terkunci tanggal).
+  List<_DokterWithSlots> get _filteredEntries {
     final poli = _selectedPoli;
-    if (poli == null) return const [];
+    if (poli == null || _activeEntries.isEmpty) return const [];
 
-    final cached = _poliJadwalCache[poli.id];
-    if (cached == null || cached.isEmpty) return const [];
-
-    final targetDateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
     final query = _searchQuery.trim().toLowerCase();
-    final results = <DokterJadwal>[];
+    if (query.isEmpty) return _activeEntries;
 
-    for (final entry in cached) {
-      final dokter = entry.dokter;
-      if (query.isNotEmpty) {
-        final matchNama = dokter.nama.toLowerCase().contains(query);
-        final matchPoli = poli.nama.toLowerCase().contains(query);
-        if (!matchNama && !matchPoli) continue;
-      }
+    return _activeEntries.where((entry) {
+      return entry.dokter.nama.toLowerCase().contains(query) ||
+          poli.nama.toLowerCase().contains(query);
+    }).toList();
+  }
 
-      final matchingSlots = entry.slots.where(
-        (slot) => slot.tanggal.trim() == targetDateStr,
+  DokterJadwal _buildDokterCardModel(_DokterWithSlots entry, PoliModel poli) {
+    final available = entry.slots
+        .where((s) => s.canBook && !s.isPenuh && !s.isClosed)
+        .toList();
+    final primarySlot = available.isNotEmpty
+        ? available.first
+        : (entry.slots.isNotEmpty ? entry.slots.first : null);
+    final distinctDays = (available.isNotEmpty ? available : entry.slots)
+        .map((s) => s.tanggal.trim())
+        .where((t) => t.isNotEmpty)
+        .toSet()
+        .length;
+
+    if (primarySlot == null) {
+      return DokterJadwal(
+        nama: entry.dokter.nama,
+        poli: poli.nama,
+        jamMulai: '-',
+        jamSelesai: '',
+        fotoUrl: entry.dokter.fotoUrl,
+        status: StatusDokter.selesai,
+        fsKdLayanan: poli.id,
+        fsKdPetugasMedis: entry.dokter.id,
+        jadwalRingkas: 'Belum ada jadwal praktik',
       );
-
-      for (final slot in matchingSlots) {
-        final jamRange = _extractJamRange(slot);
-        results.add(
-          DokterJadwal(
-            nama: dokter.nama,
-            poli: poli.nama,
-            jamMulai: jamRange.mulai,
-            jamSelesai: jamRange.selesai,
-            fotoUrl: dokter.fotoUrl,
-            status: _mapSlotStatus(slot),
-            fsKdLayanan: poli.id,
-            fsKdPetugasMedis: dokter.id,
-          ),
-        );
-      }
     }
 
-    return results;
+    final jamRange = _extractJamRange(primarySlot);
+    final shortDate = _formatShortDate(primarySlot);
+    final jamText = _formatJamText(jamRange);
+    final ringkas = shortDate.isNotEmpty ? '$shortDate • $jamText' : jamText;
+
+    return DokterJadwal(
+      nama: entry.dokter.nama,
+      poli: poli.nama,
+      jamMulai: jamRange.mulai,
+      jamSelesai: jamRange.selesai,
+      fotoUrl: entry.dokter.fotoUrl,
+      status: _mapSlotStatus(primarySlot),
+      fsKdLayanan: poli.id,
+      fsKdPetugasMedis: entry.dokter.id,
+      jadwalRingkas: ringkas,
+      totalHariPraktik: distinctDays,
+    );
+  }
+
+  void _openDoctor45DaySheet(
+    _DokterWithSlots entry,
+    DokterJadwal cardModel,
+    PoliModel poli,
+    bool isGuest,
+  ) {
+    final available = entry.slots.where(
+      (s) => s.canBook && !s.isPenuh && !s.isClosed,
+    );
+    final initialIso = available.isNotEmpty
+        ? available.first.tanggal.trim()
+        : (entry.slots.isNotEmpty ? entry.slots.first.tanggal.trim() : null);
+
+    PendaftaranDatePickerSheet.show(
+      context: context,
+      slots: entry.slots,
+      selectedDateIso: initialIso,
+      title: entry.dokter.nama,
+      subtitle: poli.nama,
+      keepOpenOnSelect: true,
+      actionLabel: isGuest ? 'Masuk untuk Daftar Antrean' : 'Daftar Antrean',
+      onDateSelected: (_) {},
+      onBookPressed: (selectedIso) {
+        Navigator.pop(context);
+        if (isGuest) {
+          GuestLoginPromptDialog.show(
+            context,
+            dokterName: entry.dokter.nama,
+            poliName: poli.nama,
+          );
+          return;
+        }
+        Navigator.of(context).pushNamed(
+          AppRoutes.pendaftaran,
+          arguments: {
+            'initialDokter': cardModel,
+            if (selectedIso != null && selectedIso.trim().isNotEmpty)
+              'initialTanggalIso': selectedIso.trim(),
+          },
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_localeInitialized) {
-      return const Scaffold(
-        backgroundColor: kPageBg,
-        body: Center(child: CircularProgressIndicator(color: kPrimaryBlue)),
-      );
-    }
-
     final baseTheme = Theme.of(context);
     final poliNames = _listPoli.map((p) => p.nama).toList();
 
-    final isGuest = widget.isGuestMode || (SessionManager.isGuest && !widget.embedded);
+    final isGuestSession = widget.isGuestMode || SessionManager.isGuest;
+    final showStandaloneGuestChrome =
+        widget.isGuestMode || (SessionManager.isGuest && !widget.embedded);
 
     return Theme(
       data: baseTheme.copyWith(
@@ -276,7 +392,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
               // ── Brand Header ──
               HospitalBrandHeader(
                 useGradient: true,
-                leadingWidget: isGuest
+                leadingWidget: showStandaloneGuestChrome
                     ? IconButton(
                         icon: const Icon(
                           Icons.arrow_back_ios_new_rounded,
@@ -289,7 +405,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
                         },
                       )
                     : null,
-                trailingWidget: isGuest
+                trailingWidget: showStandaloneGuestChrome
                     ? TextButton.icon(
                         onPressed: () {
                           Navigator.pushNamed(context, AppRoutes.login);
@@ -318,7 +434,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
               ),
 
               // ── Banner Mode Tamu ──
-              if (isGuest)
+              if (isGuestSession)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
@@ -348,7 +464,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
                       const SizedBox(width: 10),
                       const Expanded(
                         child: Text(
-                          'Mode Tamu: Anda dapat melihat jadwal & poli. Masuk untuk mendaftar antrean.',
+                          'Mode Tamu: Pilih poli & ketuk dokter untuk lihat jadwal 45 hari. Masuk untuk mendaftar antrean.',
                           style: TextStyle(
                             fontSize: 12,
                             color: Color(0xFF1E40AF),
@@ -391,16 +507,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
                           ),
                           const SizedBox(height: 16),
 
-                          // 4. Date Strip
-                          JadwalDateStrip(
-                            selectedDate: _selectedDate,
-                            onDateSelected: (date) {
-                              setState(() => _selectedDate = date);
-                            },
-                          ),
-                          const SizedBox(height: 14),
-
-                          // 5. Poli Filter Chips (Real SIMRS /layanan/list)
+                          // 4. Poli Filter (Pilih Poli -> Langsung Lihat Semua Dokter)
                           AnimatedSwitcher(
                             duration: const Duration(milliseconds: 200),
                             switchInCurve: Curves.easeOutCubic,
@@ -427,12 +534,12 @@ class _JadwalScreenState extends State<JadwalScreen> {
                           ),
                           const SizedBox(height: 20),
 
-                          // 6. Daftar Dokter / Loading / Error State
+                          // 5. Daftar Dokter / Loading / Error State
                           AnimatedSwitcher(
                             duration: const Duration(milliseconds: 200),
                             switchInCurve: Curves.easeOutCubic,
                             switchOutCurve: Curves.easeInCubic,
-                            child: _buildJadwalContent(),
+                            child: _buildJadwalContent(isGuestSession),
                           ),
                           const SizedBox(height: 20),
 
@@ -447,7 +554,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
               ),
 
               // ── Bottom Navigation atau Sticky Action untuk Tamu ──
-              if (!widget.embedded && !isGuest)
+              if (!widget.embedded && !showStandaloneGuestChrome)
                 AppBottomNav(
                   selectedIndex: 3,
                   onItemSelected: (index) {
@@ -471,7 +578,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
                     Navigator.pushNamed(context, AppRoutes.pendaftaran);
                   },
                 )
-              else if (isGuest)
+              else if (showStandaloneGuestChrome)
                 SafeArea(
                   top: false,
                   child: Container(
@@ -519,7 +626,7 @@ class _JadwalScreenState extends State<JadwalScreen> {
     );
   }
 
-  Widget _buildJadwalContent() {
+  Widget _buildJadwalContent(bool isGuest) {
     if (_isLoadingPoli || _isLoadingJadwal) {
       return const JadwalDokterListSkeleton(
         key: ValueKey('jadwal_content_loading'),
@@ -589,7 +696,24 @@ class _JadwalScreenState extends State<JadwalScreen> {
       );
     }
 
-    return JadwalDokterList(dokterList: _filteredDokter);
+    final poli = _selectedPoli;
+    final entries = _filteredEntries;
+    if (poli == null || entries.isEmpty) {
+      return const JadwalDokterList(dokterList: []);
+    }
+
+    final entryByDokterId = {for (final e in entries) e.dokter.id: e};
+    final cards = entries.map((e) => _buildDokterCardModel(e, poli)).toList();
+
+    return JadwalDokterList(
+      dokterList: cards,
+      onDokterTap: (card) {
+        final entry = entryByDokterId[card.fsKdPetugasMedis];
+        if (entry != null) {
+          _openDoctor45DaySheet(entry, card, poli, isGuest);
+        }
+      },
+    );
   }
 
   /// Sub-header section "Jadwal Dokter" dengan label keterangan.

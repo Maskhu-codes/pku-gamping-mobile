@@ -10,6 +10,8 @@ class DokterJadwal {
   final StatusDokter status;
   final String? fsKdLayanan;
   final String? fsKdPetugasMedis;
+  final String? jadwalRingkas;
+  final int totalHariPraktik;
 
   const DokterJadwal({
     required this.nama,
@@ -20,6 +22,8 @@ class DokterJadwal {
     this.status = StatusDokter.tersedia,
     this.fsKdLayanan,
     this.fsKdPetugasMedis,
+    this.jadwalRingkas,
+    this.totalHariPraktik = 0,
   });
 }
 

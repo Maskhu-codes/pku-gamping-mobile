@@ -27,11 +27,13 @@ class PendaftaranScreen extends StatefulWidget {
     super.key,
     this.initialDokter,
     this.initialPoliNama,
+    this.initialTanggalIso,
   });
 
   /// Parameter opsional jika pasien masuk dari kartu dokter di [JadwalScreen].
   final DokterJadwal? initialDokter;
   final String? initialPoliNama;
+  final String? initialTanggalIso;
 
   @override
   State<PendaftaranScreen> createState() => _PendaftaranScreenState();
@@ -46,10 +48,12 @@ class _PendaftaranScreenState extends State<PendaftaranScreen> {
   bool _isLoadingInitialData = false;
   bool _isLoadingJadwal = false;
   bool _isSubmitting = false;
+  String? _pendingInitialTanggalIso;
 
   @override
   void initState() {
     super.initState();
+    _pendingInitialTanggalIso = widget.initialTanggalIso?.trim();
     _selectedPasien = _buildSessionPasienModel();
     _muatProfilPasienSesi();
     _initFromInitialData();
@@ -349,6 +353,7 @@ class _PendaftaranScreenState extends State<PendaftaranScreen> {
       selectedPoli: _selectedPoli,
       onPoliSelected: (poliBaru) {
         setState(() {
+          _pendingInitialTanggalIso = null;
           _selectedPoli = poliBaru;
           // Reset dokter dan jadwal jika poli berubah
           _selectedDokter = null;
@@ -369,6 +374,7 @@ class _PendaftaranScreenState extends State<PendaftaranScreen> {
       selectedPoli: _selectedPoli!,
       selectedDokter: _selectedDokter,
       onDokterSelected: (dokterBaru) {
+        _pendingInitialTanggalIso = null;
         if (dokterBaru.jadwalSlots.isNotEmpty) {
           final availableSlot = dokterBaru.jadwalSlots.where(
             (s) => s.canBook && !s.isPenuh && !s.isClosed,
@@ -403,9 +409,16 @@ class _PendaftaranScreenState extends State<PendaftaranScreen> {
       final availableSlots = slots.where(
         (s) => s.canBook && !s.isPenuh && !s.isClosed,
       );
+      final targetIso = _pendingInitialTanggalIso ?? '';
+      _pendingInitialTanggalIso = null;
+      final matchedSlots = targetIso.isNotEmpty
+          ? availableSlots.where((s) => s.tanggal.trim() == targetIso)
+          : const Iterable<JadwalSlotModel>.empty();
       setState(() {
         _selectedDokter = dokterBaru.copyWith(jadwalSlots: slots);
-        _selectedSlot = availableSlots.isNotEmpty ? availableSlots.first : null;
+        _selectedSlot = matchedSlots.isNotEmpty
+            ? matchedSlots.first
+            : (availableSlots.isNotEmpty ? availableSlots.first : null);
         _isLoadingJadwal = false;
       });
     } catch (e) {

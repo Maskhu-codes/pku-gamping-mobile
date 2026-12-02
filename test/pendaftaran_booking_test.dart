@@ -721,5 +721,122 @@ void main() {
         expect(find.text('15:30 - 17:30 WIB'), findsWidgets);
       },
     );
+
+    testWidgets(
+      'Ganti dokter di PendaftaranScreen mengabaikan initialTanggalIso sebelumnya',
+      (tester) async {
+        await SessionManager.clearSession();
+        await SessionManager.saveSession(
+          token: 'jwt-test-token',
+          fsMr: '347104100407951',
+          fsNmPasien: 'PASIEN SWITCH DOKTER',
+          fsNik: '3404052710980003',
+        );
+        await SessionManager.setTglLahir('2000-03-18');
+
+        ApiClient.dio.httpClientAdapter = _MockHttpClientAdapter((options) {
+          if (options.path.contains('/dokter/list')) {
+            return ResponseBody.fromString(
+              jsonEncode({
+                'status': true,
+                'data': [
+                  {
+                    'fs_kd_peg': 'S379',
+                    'fs_nm_peg': 'dr. Pertama, Sp.A',
+                    'fs_kd_layanan': 'P003',
+                    'fs_nm_layanan': 'ANAK',
+                  },
+                  {
+                    'fs_kd_peg': 'S380',
+                    'fs_nm_peg': 'dr. Kedua, Sp.A',
+                    'fs_kd_layanan': 'P003',
+                    'fs_nm_layanan': 'ANAK',
+                  },
+                ],
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
+          if (options.path.contains('/jadwal/list')) {
+            final dokterId = options.queryParameters['fs_kd_petugas_medis'];
+            return ResponseBody.fromString(
+              jsonEncode({
+                'status': true,
+                'data': [
+                  {
+                    'FS_KD_DOKTER': dokterId,
+                    'FN_NO_URUT': '1',
+                    'FS_JAM_MULAI': '08:00',
+                    'FS_JAM_SELESAI': '10:00',
+                    'FS_KD_LAYANAN': 'P003',
+                    'FS_KD_SESION_POLI': '1',
+                    'FN_HARI': '5',
+                    'FN_MAX': '20',
+                    'fd_tgl': '2026-11-19',
+                    'fs_nm_hari': 'Kamis',
+                    'is_closed': false,
+                    'is_full': false,
+                    'can_book': true,
+                    'terdaftar': 1,
+                  },
+                  {
+                    'FS_KD_DOKTER': dokterId,
+                    'FN_NO_URUT': '1',
+                    'FS_JAM_MULAI': '15:30',
+                    'FS_JAM_SELESAI': '17:30',
+                    'FS_KD_LAYANAN': 'P003',
+                    'FS_KD_SESION_POLI': '2',
+                    'FN_HARI': '3',
+                    'FN_MAX': '20',
+                    'fd_tgl': '2026-11-24',
+                    'fs_nm_hari': 'Selasa',
+                    'is_closed': false,
+                    'is_full': false,
+                    'can_book': true,
+                    'terdaftar': 2,
+                  },
+                ],
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: [Headers.jsonContentType],
+              },
+            );
+          }
+          return ResponseBody.fromString('{}', 404);
+        });
+
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: PendaftaranScreen(
+              initialDokter: DokterJadwal(
+                nama: 'dr. Pertama, Sp.A',
+                poli: 'ANAK',
+                jamMulai: '15:30',
+                jamSelesai: '17:30',
+                status: StatusDokter.tersedia,
+                fsKdLayanan: 'P003',
+                fsKdPetugasMedis: 'S379',
+              ),
+              initialTanggalIso: '2026-11-24',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Selasa, 24 November 2026'), findsWidgets);
+
+        await tester.tap(find.text('dr. Pertama, Sp.A').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('dr. Kedua, Sp.A'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Kamis, 19 November 2026'), findsWidgets);
+        expect(find.text('Selasa, 24 November 2026'), findsNothing);
+      },
+    );
   });
 }

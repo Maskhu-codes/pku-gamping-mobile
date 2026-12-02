@@ -5,10 +5,13 @@ import 'package:pku_gamping_app/main.dart';
 import 'package:pku_gamping_app/screens/home_screen.dart';
 import 'package:pku_gamping_app/screens/login_screen.dart';
 import 'package:pku_gamping_app/services/antrean_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  setUp(() {
-    SessionManager.setGuestMode(false);
+  setUp(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    await SessionManager.setGuestMode(false);
   });
 
   testWidgets('PkuGampingApp opens the login screen after splash', (
